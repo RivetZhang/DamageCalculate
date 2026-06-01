@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>毁伤计算系统</title>
+<link rel="stylesheet" href="/css/leaflet.css">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.replay-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000; display: flex; flex-direction: column; }
+.replay-header { background: #1a1a2e; color: #fff; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; }
+.replay-header h3 { font-size: 15px; margin: 0; }
+.replay-body { flex: 1; position: relative; }
+#replayMap { width: 100%; height: 100%; }
+.replay-footer { background: #1a1a2e; padding: 8px 20px; display: flex; align-items: center; gap: 12px; }
+.replay-footer .info { color: #94a3b8; font-size: 13px; flex: 1; }
+.replay-footer button { padding: 8px 16px; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.btn-replay-go { background: #f59e0b; color: #fff; }
+.btn-replay-go:hover { background: #d97706; }
+.btn-replay-close { background: #475569; color: #fff; }
+.btn-replay-close:hover { background: #334155; }
+.legend-box { position: absolute; bottom: 20px; left: 20px; z-index: 1000; background: rgba(255,255,255,0.95); border-radius: 8px; padding: 12px 16px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.legend-box h4 { font-size: 13px; margin: 0 0 8px 0; color: #1a1a2e; }
+.legend-box .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.legend-box .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.integrity-bar { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: #e2e8f0; vertical-align: middle; margin-right: 4px; overflow: hidden; }
+.integrity-bar-fill { height: 100%; border-radius: 3px; }
+.tooltip-icon { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #64748b; color: #fff; text-align: center; line-height: 16px; font-size: 11px; cursor: help; margin-left: 4px; }
+.tooltip-icon:hover { background: #475569; }
+</style>
+</head>
+<body>
+<div id="app">
+<header class="header">
+    <h1>毁伤计算系统</h1>
+    <nav>
+        <a href="#/" :class="{active: currentRoute==='ammo'}">弹药模型</a>
+        <a href="#/targets" :class="{active: currentRoute==='targets'}">目标模型</a>
+        <a href="#/locations" :class="{active: currentRoute==='locations'}">目标位置</a>
+        <a href="#/events" :class="{active: currentRoute==='events'}">打击事件</a>
+        <a href="#/results" :class="{active: currentRoute==='results'}">毁伤结果</a>
+    </nav>
+</header>
+
+<div class="container">
+<!-- ============== 弹药模型 ============== -->
+<div v-show="currentRoute==='ammo'" class="card">
+    <div class="toolbar"><h2 style="margin:0;flex:1">弹药模型管理</h2><button class="btn btn-primary" @click="openAmmoModal()">+ 新增弹药</button></div>
+    <table><thead><tr><th>名称</th><th>类型</th><th>装药类型</th><th>装药量(kg)</th><th>TNT当量</th><th>口径(mm)</th><th>弹丸质量(kg)</th><th>破片数量</th><th>操作</th></tr></thead>
+    <tbody><tr v-for="a in ammoList" :key="a.id">
+        <td>{{a.name}}</td><td>{{a.ammunitionType||'-'}}</td><td>{{a.explosiveType||'-'}}</td>
+        <td>{{a.explosiveMass||'-'}}</td><td>{{a.tntEquivalentFactor?(a.explosiveMass*a.tntEquivalentFactor).toFixed(1):(a.explosiveMass||'-')}}</td>
+        <td>{{a.caliber||'-'}}</td><td>{{a.projectileMass||'-'}}</td><td>{{a.fragmentCount||'-'}}</td>
+        <td><button class="btn btn-outline btn-sm" @click="openAmmoModal(a)">编辑</button> <button class="btn btn-danger btn-sm" @click="deleteAmmo(a.id)">删除</button></td>
+    </tr></tbody></table>
+</div>
+
+<!-- ============== 目标模型 ============== -->
+<div v-show="currentRoute==='targets'" class="card">
+    <div class="toolbar"><h2 style="margin:0;flex:1">目标模型管理</h2><button class="btn btn-primary" @click="openTargetModal()">+ 新增目标</button></div>
+    <table><thead><tr><th>名称</th><th>目标类型</th><th>等效钢板(mm)</th><th>易损等级</th><th>长×宽×高(m)</th><th>暴露面积(m²)</th><th>操作</th></tr></thead>
+    <tbody><tr v-for="t in targetList" :key="t.id">
+        <td>{{t.name}}</td><td>{{t.targetType||'-'}}</td><td>{{t.equivalentSteelThickness||'-'}}</td>
+        <td>{{t.vulnerabilityClass||'-'}}</td><td>{{t.lengthDim||'-'}}×{{t.widthDim||'-'}}×{{t.heightDim||'-'}}</td>
+        <td>{{t.exposedArea||'-'}}</td>
+        <td><button class="btn btn-outline btn-sm" @click="openTargetModal(t)">编辑</button> <button class="btn btn-danger btn-sm" @click="deleteTarget(t.id)">删除</button></td>
+    </tr></tbody></table>
+</div>
+
+<!-- ============== 目标位置 ============== -->
+<div v-show="currentRoute==='locations'">
+    <div class="split-layout">
+        <div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">目标位置列表</h2><button class="btn btn-primary" @click="openLocationModal()">+ 新增位置</button></div>
+            <table><thead><tr><th>名称</th><th>所属目标</th><th>经度</th><th>纬度</th><th>海拔(m)</th><th>操作</th></tr></thead>
+            <tbody><tr v-for="l in locationList" :key="l.id">
+                <td>{{l.name||'-'}}</td><td>{{l.target?.name||'-'}}</td><td>{{l.longitude?.toFixed(6)}}</td><td>{{l.latitude?.toFixed(6)}}</td><td>{{l.altitude||'-'}}</td>
+                <td><button class="btn btn-outline btn-sm" @click="openLocationModal(l)">编辑</button> <button class="btn btn-danger btn-sm" @click="deleteLocation(l.id)">删除</button></td>
+            </tr></tbody></table>
+            <p style="font-size:12px;color:#94a3b8;margin-top:8px">💡 点击右侧地图任意位置即可自动获取经纬度并弹出新增窗口</p>
+        </div>
+        <div class="card"><h2>地图选点</h2><div class="map-container" id="locationMap"></div></div>
+    </div>
+</div>
+
+<!-- ============== 打击事件 ============== -->
+<div v-show="currentRoute==='events'">
+    <div class="split-layout">
+        <div class="card"><h2>录入打击事件</h2>
+            <div class="form-row">
+                <div class="form-group"><label>弹药 *</label><select v-model="eventForm.ammunitionId"><option value="">请选择</option><option v-for="a in ammoList" :value="a.id">{{a.name}} ({{a.explosiveMass}}kg {{a.explosiveType}})</option></select></div>
+                <div class="form-group"><label>炸点经度</label><input type="number" step="0.000001" v-model="eventForm.burstLongitude" placeholder="或点击下方地图"></div>
+                <div class="form-group"><label>炸点纬度</label><input type="number" step="0.000001" v-model="eventForm.burstLatitude" placeholder="或点击下方地图"></div>
+                <div class="form-group"><label>炸点高度(m)</label><input type="number" v-model="eventForm.burstAltitude" placeholder="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>弹道类型</label><select v-model="eventForm.trajectoryType"><option value="">请选择</option><option>高弹道</option><option>低伸弹道</option><option>迫击炮弹道</option></select></div>
+                <div class="form-group"><label>落角(°)</label><input type="number" v-model="eventForm.impactAngle" placeholder="60"></div>
+                <div class="form-group"><label>着速(m/s)</label><input type="number" v-model="eventForm.impactVelocity" placeholder="800"></div>
+                <div class="form-group"><label>炸高类型</label><select v-model="eventForm.burstHeightType"><option value="">请选择</option><option>触地</option><option>空炸</option><option>钻地</option></select></div>
+            </div>
+            <button class="btn btn-primary" @click="submitEvent" :disabled="eventSubmitting" style="margin-top:8px">{{eventSubmitting?'提交中...':'提交打击事件'}}</button>
+            <div class="map-container" id="eventMap" style="margin-top:16px;height:350px"></div>
+            <p style="font-size:12px;color:#94a3b8;margin-top:4px">💡 点击地图设炸点 | 灰色圆点为目标位置</p>
+        </div>
+        <div class="card"><h2>打击事件列表</h2>
+            <table><thead><tr><th>ID</th><th>时间</th><th>弹药</th><th>炸点</th><th>弹道</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody><tr v-for="e in eventList" :key="e.id">
+                <td>#{{e.id}}</td><td>{{formatTime(e.eventTime)}}</td><td>{{e.ammunition?.name||'-'}}</td>
+                <td style="font-size:12px">{{e.burstLongitude?.toFixed(4)}}, {{e.burstLatitude?.toFixed(4)}}</td>
+                <td>{{e.trajectoryType||'-'}}</td>
+                <td><span class="status-dot" :class="'status-'+e.status"></span>{{statusLabel(e.status)}}</td>
+                <td style="white-space:nowrap">
+                    <button class="btn btn-outline btn-sm" @click="viewEventResults(e.id)" v-if="e.status==='completed'">查看结果</button>
+                    <button class="btn btn-sm" style="background:#f59e0b;color:#fff;margin-left:4px" @click="openReplay(e.id)" v-if="e.status==='completed'">▶ 回放</button>
+                    <span v-if="e.status!=='completed'" style="color:#94a3b8;font-size:12px">计算中...</span>
+                </td>
+            </tr></tbody></table>
+        </div>
+    </div>
+</div>
+
+<!-- ============== 毁伤结果 ============== -->
+<div v-show="currentRoute==='results'" class="card" style="position:relative">
+    <div class="toolbar">
+        <h2 style="margin:0;flex:1">毁伤结果 #{{currentEventId||'—'}}</h2>
+        <button class="btn btn-outline btn-sm" @click="currentRoute='events';currentEventId=null">← 返回事件</button>
+        <button class="btn btn-sm" style="background:#f59e0b;color:#fff;margin-left:8px" @click="openReplay(currentEventId)" v-if="currentEventId">▶ 回放</button>
+    </div>
+    <div class="damage-legend">
+        <span><span class="legend-dot" style="background:#dc2626"></span>摧毁 (完好度 0-10%)</span>
+        <span><span class="legend-dot" style="background:#ea580c"></span>重度 (完好度 10-30%)</span>
+        <span><span class="legend-dot" style="background:#eab308"></span>中度 (完好度 30-60%)</span>
+        <span><span class="legend-dot" style="background:#3b82f6"></span>轻度 (完好度 60-90%)</span>
+        <span><span class="legend-dot" style="background:#94a3b8"></span>无毁伤 (完好度 90-100%)</span>
+    </div>
+    <div class="map-container" id="resultMap"></div>
+    <table style="margin-top:16px"><thead><tr>
+        <th>目标名称</th><th>类型</th><th>目标坐标</th><th>距炸点(m)</th><th>毁伤等级</th>
+        <th>完好程度 <span class="tooltip-icon" title="映射规则：摧毁→0~10% 重度→10~30% 中度→30~60% 轻度→60~90% 无毁伤→90~100%">?</span></th>
+        <th>冲击波超压(kPa)</th><th>侵彻深度(mm)</th><th>破片(命中/概率)</th><th>综合评分</th>
+    </tr></thead>
+    <tbody><tr v-for="r in resultList" :key="r.id">
+        <td>{{r.targetName}}</td><td>{{r.targetType||'-'}}</td><td style="font-size:12px">{{formatCoord(r.latitude,r.longitude)}}</td>
+        <td>{{r.distance!=null?r.distance.toFixed(1):'-'}}</td>
+        <td><span class="badge" :class="damageBadgeClass(r.damageLevel)">{{r.damageLevel||'-'}}</span></td>
+        <td>
+            <span class="integrity-bar"><span class="integrity-bar-fill" :style="{width:integrityPercent(r.damageLevel)+'%',background:integrityColor(r.damageLevel)}"></span></span>
+            {{integrityPercent(r.damageLevel)}}%
+        </td>
+        <td>{{r.shockwaveOverpressure!=null?r.shockwaveOverpressure.toFixed(2):'-'}}</td>
+        <td>{{r.penetrationDepth!=null?r.penetrationDepth.toFixed(2):'-'}}</td>
+        <td>{{r.fragmentHitCount||0}} / {{r.fragmentKillProbability!=null?(r.fragmentKillProbability*100).toFixed(1)+'%':'-'}}</td>
+        <td><strong>{{r.overallDamageScore!=null?r.overallDamageScore.toFixed(1):'-'}}</strong></td>
+    </tr></tbody></table>
+</div>
+</div>
+
+<!-- ============== MODALS ============== -->
+<!-- 弹药弹窗 -->
+<div class="modal-mask" v-if="showAmmoModal" @click.self="showAmmoModal=false"><div class="modal">
+    <h3>{{ammoForm.id?'编辑':'新增'}}弹药</h3>
+    <div class="form-row"><div class="form-group"><label>名称 *</label><input v-model="ammoForm.name"></div><div class="form-group"><label>弹药类型</label><input v-model="ammoForm.ammunitionType"></div></div>
+    <div class="form-row">
+        <div class="form-group"><label>装药类型</label><select v-model="ammoForm.explosiveType"><option value="">请选择</option><option>TNT</option><option>RDX</option><option>HMX</option><option>PETN</option><option>COMPB</option><option>COMPC4</option></select></div>
+        <div class="form-group"><label>装药量(kg)</label><input type="number" step="0.1" v-model="ammoForm.explosiveMass"></div>
+        <div class="form-group"><label>TNT当量系数</label><input type="number" step="0.01" v-model="ammoForm.tntEquivalentFactor" placeholder="自动计算"></div>
+    </div>
+    <div class="form-row">
+        <div class="form-group"><label>口径(mm)</label><input type="number" step="0.1" v-model="ammoForm.caliber"></div>
+        <div class="form-group"><label>弹丸质量(kg)</label><input type="number" step="0.1" v-model="ammoForm.projectileMass"></div>
+        <div class="form-group"><label>侵彻系数</label><input type="number" step="0.001" v-model="ammoForm.penetrationCoefficient" placeholder="默认0.012"></div>
+    </div>
+    <div class="form-row">
+        <div class="form-group"><label>破片质量(g)</label><input type="number" step="0.1" v-model="ammoForm.fragmentMass"></div>
+        <div class="form-group"><label>破片数量</label><input type="number" v-model="ammoForm.fragmentCount"></div>
+        <div class="form-group"><label>破片初速(m/s)</label><input type="number" v-model="ammoForm.fragmentVelocity"></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-outline" @click="showAmmoModal=false">取消</button><button class="btn btn-primary" @click="saveAmmo">保存</button></div>
+</div></div>
+
+<!-- 目标弹窗 -->
+<div class="modal-mask" v-if="showTargetModal" @click.self="showTargetModal=false"><div class="modal">
+    <h3>{{targetForm.id?'编辑':'新增'}}目标</h3>
+    <div class="form-row"><div class="form-group"><label>名称 *</label><input v-model="targetForm.name"></div><div class="form-group"><label>目标类型</label><select v-model="targetForm.targetType"><option value="">请选择</option><option>装甲车辆</option><option>工事</option><option>人员</option><option>雷达站</option><option>指挥所</option><option>舰船</option><option>飞机掩体</option></select></div></div>
+    <div class="form-row">
+        <div class="form-group"><label>等效钢板厚度(mm)</label><input type="number" step="0.1" v-model="targetForm.equivalentSteelThickness"></div>
+        <div class="form-group"><label>靶板强度(MPa)</label><input type="number" step="1" v-model="targetForm.targetStrength" placeholder="500"></div>
+        <div class="form-group"><label>易损等级</label><select v-model="targetForm.vulnerabilityClass"><option value="">请选择</option><option>极脆弱</option><option>脆弱</option><option>一般</option><option>坚固</option><option>极坚固</option></select></div>
+    </div>
+    <div class="form-row">
+        <div class="form-group"><label>长(m)</label><input type="number" step="0.1" v-model="targetForm.lengthDim"></div>
+        <div class="form-group"><label>宽(m)</label><input type="number" step="0.1" v-model="targetForm.widthDim"></div>
+        <div class="form-group"><label>高(m)</label><input type="number" step="0.1" v-model="targetForm.heightDim"></div>
+        <div class="form-group"><label>暴露面积(m²)</label><input type="number" step="0.1" v-model="targetForm.exposedArea"></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-outline" @click="showTargetModal=false">取消</button><button class="btn btn-primary" @click="saveTarget">保存</button></div>
+</div></div>
+
+<!-- 位置弹窗 -->
+<div class="modal-mask" v-if="showLocationModal" @click.self="showLocationModal=false"><div class="modal">
+    <h3>{{locationForm.id?'编辑':'新增'}}位置</h3>
+    <div class="form-row"><div class="form-group"><label>名称</label><input v-model="locationForm.name" placeholder="如: 阵地A"></div><div class="form-group"><label>所属目标 *</label><select v-model="locationForm.targetId"><option :value="null">请选择</option><option v-for="t in targetList" :value="t.id">{{t.name}} ({{t.targetType}})</option></select></div></div>
+    <div class="form-row">
+        <div class="form-group"><label>经度 *</label><input type="number" step="0.000001" v-model="locationForm.longitude" placeholder="点击地图自动填入"></div>
+        <div class="form-group"><label>纬度 *</label><input type="number" step="0.000001" v-model="locationForm.latitude" placeholder="点击地图自动填入"></div>
+        <div class="form-group"><label>海拔(m)</label><input type="number" v-model="locationForm.altitude" placeholder="0"></div>
+    </div>
+    <p style="font-size:12px;color:#94a3b8">💡 也可以关闭弹窗，在右侧地图上点击直接获取坐标</p>
+    <div class="modal-actions"><button class="btn btn-outline" @click="showLocationModal=false">取消</button><button class="btn btn-primary" @click="saveLocation">保存</button></div>
+</div></div>
+
+<!-- ============== 回放弹窗 ============== -->
+<div class="replay-modal" v-if="showReplay" @click.self="closeReplay">
+    <div class="replay-header">
+        <h3>🎬 打击事件回放 #{{replayEventId}}</h3>
+        <button class="btn-replay-close" @click="closeReplay">✕ 关闭</button>
+    </div>
+    <div class="replay-body"><div id="replayMap"></div></div>
+    <div class="legend-box">
+        <h4>毁伤等级 → 完好程度</h4>
+        <div class="row"><span class="dot" style="background:#dc2626"></span> 摧毁 — 0~10%</div>
+        <div class="row"><span class="dot" style="background:#ea580c"></span> 重度 — 10~30%</div>
+        <div class="row"><span class="dot" style="background:#eab308"></span> 中度 — 30~60%</div>
+        <div class="row"><span class="dot" style="background:#3b82f6"></span> 轻度 — 60~90%</div>
+        <div class="row"><span class="dot" style="background:#94a3b8"></span> 无毁伤 — 90~100%</div>
+    </div>
+    <div class="replay-footer">
+        <span class="info" v-if="replayPhase==='flying'">🚀 弹药飞行中...</span>
+        <span class="info" v-if="replayPhase==='exploding'">💥 爆炸！</span>
+        <span class="info" v-if="replayPhase==='done'">✅ 回放完成 — {{replayHitCount}} 个目标被命中</span>
+        <button class="btn-replay-go" @click="runReplay" v-if="replayPhase==='done'">🔄 重播</button>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" :class="'toast-'+toastType" v-if="toastMsg" v-text="toastMsg"></div>
+</div>
+
+<script src="/libs/vue.global.prod.js"></script>
+<script src="/libs/axios.min.js"></script>
+<script src="/libs/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
