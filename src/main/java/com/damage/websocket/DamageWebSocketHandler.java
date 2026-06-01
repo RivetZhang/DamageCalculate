@@ -57,6 +57,9 @@ public class DamageWebSocketHandler extends TextWebSocketHandler {
             item.put("fragmentKillProbability", r.getFragmentKillProbability());
             item.put("fragmentDamageLevel", r.getFragmentDamageLevel());
             item.put("overallDamageScore", r.getOverallDamageScore());
+            item.put("preIntegrity", r.getPreIntegrity());
+            item.put("postIntegrity", r.getPostIntegrity());
+            item.put("explanation", r.getExplanation());
             if (r.getTargetLocation() != null) {
                 item.put("latitude", r.getTargetLocation().getLatitude());
                 item.put("longitude", r.getTargetLocation().getLongitude());

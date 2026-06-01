@@ -331,7 +331,7 @@ const app = createApp({
 
         // =========== INTEGRITY ===========
         integrityPercent(level) {
-            const m = { '摧毁':5, '重度':20, '中度':45, '轻度':75, '无毁伤':95 };
+            const m = { '摧毁':5, '重度':20, '中度':45, '轻度':75, '无毁伤':100 };
             return m[level] !== undefined ? m[level] : 100;
         },
         integrityColor(level) {

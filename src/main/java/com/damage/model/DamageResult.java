@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 @Entity
 @Table(name = "damage_result", indexes = {
     @Index(name = "idx_damage_result_event", columnList = "event_id")
 })
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class DamageResult {
 
     @Id
@@ -41,6 +41,13 @@ public class DamageResult {
     @Column(name = "damage_level", length = 20)
     private String damageLevel;
 
+    // Pre/post strike integrity
+    @Column(name = "pre_integrity")
+    private Double preIntegrity = 100.0;
+
+    @Column(name = "post_integrity")
+    private Double postIntegrity = 100.0;
+
     @Column(name = "shockwave_overpressure")
     private Double shockwaveOverpressure;
 
@@ -54,7 +61,7 @@ public class DamageResult {
     private String penetrationDamageLevel;
 
     @Column(name = "fragment_hit_count")
-    private Integer fragmentHitCount;
+    private Double fragmentHitCount;
 
     @Column(name = "fragment_kill_probability")
     private Double fragmentKillProbability;
@@ -64,6 +71,9 @@ public class DamageResult {
 
     @Column(name = "overall_damage_score")
     private Double overallDamageScore;
+
+    @Column(name = "explanation", columnDefinition = "TEXT")
+    private String explanation;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -91,22 +101,28 @@ public class DamageResult {
     public void setDistance(Double distance) { this.distance = distance; }
     public String getDamageLevel() { return damageLevel; }
     public void setDamageLevel(String damageLevel) { this.damageLevel = damageLevel; }
+    public Double getPreIntegrity() { return preIntegrity; }
+    public void setPreIntegrity(Double preIntegrity) { this.preIntegrity = preIntegrity; }
+    public Double getPostIntegrity() { return postIntegrity; }
+    public void setPostIntegrity(Double postIntegrity) { this.postIntegrity = postIntegrity; }
     public Double getShockwaveOverpressure() { return shockwaveOverpressure; }
-    public void setShockwaveOverpressure(Double shockwaveOverpressure) { this.shockwaveOverpressure = shockwaveOverpressure; }
+    public void setShockwaveOverpressure(Double v) { this.shockwaveOverpressure = v; }
     public String getShockwaveDamageLevel() { return shockwaveDamageLevel; }
-    public void setShockwaveDamageLevel(String shockwaveDamageLevel) { this.shockwaveDamageLevel = shockwaveDamageLevel; }
+    public void setShockwaveDamageLevel(String v) { this.shockwaveDamageLevel = v; }
     public Double getPenetrationDepth() { return penetrationDepth; }
-    public void setPenetrationDepth(Double penetrationDepth) { this.penetrationDepth = penetrationDepth; }
+    public void setPenetrationDepth(Double v) { this.penetrationDepth = v; }
     public String getPenetrationDamageLevel() { return penetrationDamageLevel; }
-    public void setPenetrationDamageLevel(String penetrationDamageLevel) { this.penetrationDamageLevel = penetrationDamageLevel; }
-    public Integer getFragmentHitCount() { return fragmentHitCount; }
-    public void setFragmentHitCount(Integer fragmentHitCount) { this.fragmentHitCount = fragmentHitCount; }
+    public void setPenetrationDamageLevel(String v) { this.penetrationDamageLevel = v; }
+    public Double getFragmentHitCount() { return fragmentHitCount; }
+    public void setFragmentHitCount(Double v) { this.fragmentHitCount = v; }
     public Double getFragmentKillProbability() { return fragmentKillProbability; }
-    public void setFragmentKillProbability(Double fragmentKillProbability) { this.fragmentKillProbability = fragmentKillProbability; }
+    public void setFragmentKillProbability(Double v) { this.fragmentKillProbability = v; }
     public String getFragmentDamageLevel() { return fragmentDamageLevel; }
-    public void setFragmentDamageLevel(String fragmentDamageLevel) { this.fragmentDamageLevel = fragmentDamageLevel; }
+    public void setFragmentDamageLevel(String v) { this.fragmentDamageLevel = v; }
     public Double getOverallDamageScore() { return overallDamageScore; }
-    public void setOverallDamageScore(Double overallDamageScore) { this.overallDamageScore = overallDamageScore; }
+    public void setOverallDamageScore(Double v) { this.overallDamageScore = v; }
+    public String getExplanation() { return explanation; }
+    public void setExplanation(String v) { this.explanation = v; }
     public LocalDateTime getCreatedAt() { return createdAt; }
-    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public void setCreatedAt(LocalDateTime v) { this.createdAt = v; }
 }
